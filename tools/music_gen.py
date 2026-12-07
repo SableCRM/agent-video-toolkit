@@ -15,6 +15,8 @@ Capabilities:
 Cloud providers (your own endpoint; the weights are MIT, so commercial use is free and you pay only GPU time):
   modal   — Self-hosted via Modal (ACE-Step 1.5 XL Turbo 4B, no LM), about $0.01-0.03 a take
   runpod  — Self-hosted via RunPod (ACE-Step 2B Turbo)
+  local   — This Mac (Apple Silicon): ACE-Step 2B Turbo on MLX, free. Set up once with
+            `uv run tools/local_gpu.py install music_gen`; TOOLKIT_GPU=local makes it the default
 
 Examples:
   # Basic background music (on your Modal endpoint when it is set up)
@@ -281,8 +283,11 @@ def encode_audio(path: str) -> str:
 # --- Generation functions (Modal/RunPod) ---
 
 def default_cloud(env=None) -> Optional[str]:
-    """The cloud to use when --cloud is not given: a self-hosted endpoint that is set up, or None."""
+    """The cloud to use when --cloud is not given: this Mac when TOOLKIT_GPU=local, else a
+    self-hosted endpoint that is set up, or None."""
     env = os.environ if env is None else env
+    if (env.get("TOOLKIT_GPU") or "").strip().lower() == "local":
+        return "local"
     if env.get("MODAL_MUSIC_GEN_ENDPOINT_URL"):
         return "modal"
     if env.get("RUNPOD_ACESTEP_ENDPOINT_ID") and env.get("RUNPOD_API_KEY"):
@@ -291,7 +296,8 @@ def default_cloud(env=None) -> Optional[str]:
 
 
 NO_ENDPOINT = ("No music endpoint is set up. Deploy one on Modal with `uv run tools/modal_setup.py music_gen` "
-               "(about $0.01-0.03 a take), or on RunPod with `uv run tools/music_gen.py --setup`.")
+               "(about $0.01-0.03 a take), or on RunPod with `uv run tools/music_gen.py --setup`, "
+               "or run it on this Mac with --cloud local (`uv run tools/local_gpu.py install music_gen` first).")
 
 
 def take_paths(output_path: str, variations: int) -> list[str]:
@@ -945,8 +951,9 @@ Examples:
     # Cloud provider
     cloud_group = parser.add_argument_group("Cloud")
     cloud_group.add_argument("--cloud", type=str, default=None,
-                             choices=["modal", "runpod"],
-                             help="Cloud provider (default: modal when its endpoint is in .env, then runpod)")
+                             choices=["modal", "runpod", "local"],
+                             help="GPU provider (default: local when TOOLKIT_GPU=local, else modal when its "
+                                  "endpoint is in .env, then runpod). local runs on this Mac")
 
     # Setup
     setup_group = parser.add_argument_group("Setup")
@@ -976,6 +983,12 @@ Examples:
         sys.exit(0)
 
     # Handle --setup
+    if args.setup and args.cloud == "local":
+        from local_gpu import install_acestep, machine_ok
+        if reason := machine_ok():
+            print(f"!! {reason}", file=sys.stderr)
+            sys.exit(1)
+        sys.exit(install_acestep())
     if args.setup:
         result = setup_runpod(gpu_id=args.setup_gpu, verbose=not args.json)
         if args.json:

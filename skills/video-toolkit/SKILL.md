@@ -342,7 +342,7 @@ to use.
 | Legible text in an image (title card, thumbnail, quote card) | `ideogram4.py --json caption.json` | FLUX or LTX (both garble text) |
 | Text-free background for an overlay | `flux2.py --preset title-bg` | |
 | Motion b-roll, animate a still | `ltx2.py` (`--input` for image-to-video) | |
-| Voiceover | `voiceover.py --provider qwen3 --cloud modal --max-wpm 165` (free, self-hosted), `--provider elevenlabs`, or `--provider 60db` (`sixtydb_tts.py` standalone) | |
+| Voiceover | `voiceover.py --provider qwen3 --cloud modal --max-wpm 165` (free, self-hosted; `--cloud local` on an Apple Silicon Mac), `--provider elevenlabs`, or `--provider 60db` (`sixtydb_tts.py` standalone) | |
 | Talking head anyone will watch | `soulx.py` (SoulX-FlashHead Pro, Modal only) | `sadtalker.py` is drafts, or when Modal is down |
 | Music | `music_gen.py --variations 3`, then `pick_music.py` to rule takes out and `audition.py` to choose by watching | picking a take by ear alone |
 | Sound effects | `sfx.py` (ElevenLabs, generated) or `sfx_search.py` (real recordings from Freesound via Openverse, free, no key) | |
@@ -416,6 +416,11 @@ uv run tools/pick_music.py bg_*.mp3 --target 45 --under voice --pick bg.mp3 --js
 
 Presets: corporate-bg, upbeat-tech, ambient, dramatic, tension, hopeful, cta, lofi. It runs on your Modal
 `music_gen` app when its endpoint is in `.env` (MIT weights: commercial use free, you pay GPU time). Prompting and lyrics: `.claude/skills/acestep/`.
+
+On an Apple Silicon Mac, `qwen3_tts.py`, `voiceover.py`, `flux2.py` and `music_gen.py` also take `--cloud local`
+(free, no account; `TOOLKIT_GPU=local` in `.env` makes it their default). `uv run tools/local_gpu.py doctor`
+says what is ready; music needs `uv run tools/local_gpu.py install music_gen` once. `docs/local-gpu.md` has the
+models, timings and limits.
 
 `pick_music.py` measures and can't listen, and good takes often tie. With a person in the loop, render the video
 once without music and let them watch each take under it:

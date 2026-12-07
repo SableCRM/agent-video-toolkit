@@ -194,14 +194,36 @@ Setup flow:
 4. Each tool has --setup to create its endpoint automatically
 ```
 
-### Option C: Both
+### Option C: Both (or a cloud plus this Mac)
 
 Explain dual-provider benefits:
 - Switch between providers with `--cloud modal` or `--cloud runpod`
 - If one provider is down, use the other
 - Modal for daily use (free tier), RunPod as fallback
 
-### Option D: Skip
+### Option D: This Mac (Apple Silicon only)
+
+Offer it only when `uv run tools/local_gpu.py doctor` exits 0 (`verify_setup.py --json` reports it as
+`local_gpu.ok`). Frame it honestly:
+- **Free, no account**: voiceover (Qwen3-TTS, all modes), images (FLUX.2 klein 4B, generate and edit) and music
+  (ACE-Step 1.5 2B Turbo) run on the Mac's GPU through MLX
+- **Not everything**: image editing with Qwen-Edit, upscaling, talking heads, watermark removal and LTX-2 clips
+  still need Modal or RunPod. Option C can be this plus a cloud for those
+- **Disk and first runs**: about 4.3 GB of weights a voice mode, 15 GB for images, 10 GB for music, each
+  downloaded on its first call. Once cached, a voice line takes about 4 s, an image about 15 s and 30 s of music
+  about 18 s (M5 Pro, 48 GB; `docs/local-gpu.md` has the measurements)
+
+Setup flow:
+```
+1. Add TOOLKIT_GPU=local to .env (makes local the default for those three tools)
+2. uv run tools/local_gpu.py install music_gen   (only if they want music; clones ACE-Step 1.5)
+3. uv run tools/local_gpu.py doctor               (all three "ready")
+4. Smoke test: the Phase 4 commands with --cloud local (no R2 needed)
+```
+
+Skip Phase 3 (R2) and Phase 4's deploys when this is the only provider: nothing leaves the machine.
+
+### Option E: Skip
 
 "No problem — you can still create and render videos with just Node.js. Run /setup anytime to add cloud features later."
 

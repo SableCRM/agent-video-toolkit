@@ -32,7 +32,7 @@ class NoEndpointTest(unittest.TestCase):
     """With no endpoint set up the tool stops before any call and says how to deploy one."""
 
     def run_tool(self, *argv):
-        env = {**os.environ, "MODAL_MUSIC_GEN_ENDPOINT_URL": "", "RUNPOD_ACESTEP_ENDPOINT_ID": ""}
+        env = {**os.environ, "MODAL_MUSIC_GEN_ENDPOINT_URL": "", "RUNPOD_ACESTEP_ENDPOINT_ID": "", "TOOLKIT_GPU": ""}
         return subprocess.run([sys.executable, str(ROOT / "tools" / "music_gen.py"), *argv],
                               capture_output=True, text=True, env=env, timeout=60)
 

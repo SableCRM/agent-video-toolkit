@@ -12,6 +12,7 @@ Some toolkit features require additional software that isn't included by default
 |-----------|------|---------|------|
 | ProPainter | `dewatermark.py` | AI video inpainting for watermark removal | ~2GB |
 | Blender | `blender_render.py` | 3D scenes, character acting, product shots and logo idents from a shot spec, as a film or as clips for Remotion and other builds | ~1GB |
+| ACE-Step 1.5 | `music_gen.py --cloud local` | Music on an Apple Silicon Mac (`uv run tools/local_gpu.py install music_gen`); see [local-gpu.md](local-gpu.md) | ~1.3GB, plus ~10GB of weights |
 
 Blender is installed the usual way for your system, not into `~/.video-toolkit/`. Setup, timings and
 troubleshooting are in [blender.md](blender.md); `uv run tools/blender_render.py doctor` says whether it is ready.

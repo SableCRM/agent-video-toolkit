@@ -3,14 +3,17 @@
 Generate speech using Qwen3-TTS (via cloud GPU).
 
 Supports built-in speakers with emotion control and voice cloning from reference audio.
-Cloud providers: RunPod (default), Modal.
+Cloud providers: Modal (default), RunPod, or local (this Mac, through MLX).
 
 Usage:
-    # Built-in speaker (RunPod, default)
+    # Built-in speaker (Modal, default)
     uv run tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
 
-    # Using Modal instead of RunPod
-    uv run tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
+    # Using RunPod instead of Modal
+    uv run tools/qwen3_tts.py --text "Hello world" --cloud runpod --output hello.mp3
+
+    # On this Mac (Apple Silicon), no cloud account: TOOLKIT_GPU=local in .env makes it the default
+    uv run tools/qwen3_tts.py --text "Hello world" --cloud local --output hello.mp3
 
     # With tone preset
     uv run tools/qwen3_tts.py --text "Hello world" --tone warm --output hello.mp3
@@ -43,6 +46,10 @@ Setup:
         1. uv sync --extra modal && uv run modal setup
         2. Run: uv run tools/qwen3_tts.py --setup --cloud modal
         3. Or manually: modal deploy docker/modal-qwen3-tts/app.py
+
+    Local (Apple Silicon):
+        Nothing to deploy. The first call downloads the model (about 4.3 GB a mode)
+        into the Hugging Face cache. See docs/local-gpu.md.
 """
 from __future__ import annotations
 
@@ -188,8 +195,8 @@ def generate_audio(
         if any(not t for t in texts):
             return {"success": False, "error": "all texts must be non-empty strings"}
 
-        # Get R2 config (used for file transfer regardless of cloud provider)
-        r2_payload = get_r2_payload_config()
+        # Get R2 config (used for file transfer with a cloud provider; a local run reads files in place)
+        r2_payload = get_r2_payload_config() if cloud != "local" else None
 
         # Determine mode
         if design_instruct is not None:
@@ -209,11 +216,12 @@ def generate_audio(
             if not ref_text:
                 return {"success": False, "error": "ref_text is required for voice cloning"}
 
-            ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
-            if not ref_audio_url:
-                return {"success": False, "error": "Failed to upload reference audio"}
-            if ref_r2_key:
-                r2_keys_to_cleanup.append(ref_r2_key)
+            if cloud != "local":
+                ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
+                if not ref_audio_url:
+                    return {"success": False, "error": "Failed to upload reference audio"}
+                if ref_r2_key:
+                    r2_keys_to_cleanup.append(ref_r2_key)
 
         if verbose:
             print(f"Cloud provider: {cloud}", file=sys.stderr)
@@ -235,7 +243,10 @@ def generate_audio(
         }
 
         if mode == "clone":
-            payload["input"]["ref_audio_url"] = ref_audio_url
+            if cloud == "local":
+                payload["input"]["ref_audio_path"] = str(Path(ref_audio).resolve())
+            else:
+                payload["input"]["ref_audio_url"] = ref_audio_url
             payload["input"]["ref_text"] = ref_text
         elif mode == "voice_design":
             payload["input"]["instruct"] = design_instruct
@@ -743,11 +754,11 @@ def parse_args():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Built-in speaker (RunPod, default)
+  # Built-in speaker (Modal, default)
   uv run tools/qwen3_tts.py --text "Hello world" --speaker Ryan --output hello.mp3
 
-  # Using Modal instead
-  uv run tools/qwen3_tts.py --text "Hello world" --cloud modal --output hello.mp3
+  # Using RunPod instead
+  uv run tools/qwen3_tts.py --text "Hello world" --cloud runpod --output hello.mp3
 
   # With emotion control
   uv run tools/qwen3_tts.py --text "Great news!" --instruct "Speak enthusiastically" --output excited.mp3
@@ -863,9 +874,10 @@ Examples:
     parser.add_argument(
         "--cloud",
         type=str,
-        default="modal",
-        choices=["runpod", "modal"],
-        help="Cloud GPU provider (default: modal)",
+        default=None,
+        choices=["runpod", "modal", "local"],
+        help="GPU provider: modal, runpod, or local (this Mac, MLX). "
+             "Default: modal, or local when TOOLKIT_GPU=local",
     )
     parser.add_argument(
         "--timeout",
@@ -914,7 +926,13 @@ Examples:
 
 
 def main():
+    from dotenv import load_dotenv
+
+    load_dotenv()  # before the provider is picked: TOOLKIT_GPU may be set only in .env
     args = parse_args()
+    if args.cloud is None:
+        from local_gpu import default_provider
+        args.cloud = default_provider("qwen3_tts")
     verbose = not args.json
     if args.min_tempo is not None:
         import pacing
@@ -961,6 +979,10 @@ def main():
 
     # Handle --setup
     if args.setup:
+        if args.cloud == "local":
+            print("Nothing to deploy for --cloud local: the first call downloads the model "
+                  "(about 4.3 GB a mode). See docs/local-gpu.md.")
+            sys.exit(0)
         if args.cloud == "modal":
             result = setup_modal(verbose=verbose)
         else:

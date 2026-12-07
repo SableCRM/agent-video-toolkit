@@ -299,9 +299,10 @@ Examples:
     parser.add_argument(
         "--cloud",
         type=str,
-        default="modal",
-        choices=["runpod", "modal"],
-        help="Cloud GPU provider for Qwen3-TTS (default: modal)",
+        default=None,
+        choices=["runpod", "modal", "local"],
+        help="GPU provider for Qwen3-TTS: modal, runpod, or local (this Mac, MLX). "
+             "Default: modal, or local when TOOLKIT_GPU=local",
     )
 
     # Brand integration
@@ -1029,6 +1030,9 @@ def main():
     ensure_utf8_output()  # Windows: piped stdout defaults to cp1252
     load_dotenv()
     args = parse_args()
+    if args.cloud is None:
+        from local_gpu import default_provider
+        args.cloud = default_provider("qwen3_tts")
     args.model = resolve_model_id(args.model)
     if args.min_tempo is not None:
         import pacing

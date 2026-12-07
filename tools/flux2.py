@@ -9,6 +9,8 @@ Providers:
   only, outputs need filters or manual review). Both use the FLUX.2 small decoder.
   See docker/modal-flux2.
 - RunPod: FLUX.2-klein-4B. Apache-2.0, commercial OK.
+- Local (--cloud local, Apple Silicon): FLUX.2-klein-4B through mflux (MLX), on
+  this Mac. No account; the first call downloads the weights. docs/local-gpu.md.
 
 Capabilities:
 - Text-to-image generation (--prompt)
@@ -37,6 +39,9 @@ Examples:
 
   # RunPod instead of Modal (always the Apache-2.0 4B model)
   uv run tools/flux2.py --preset title-bg --cloud runpod
+
+  # On this Mac (Apple Silicon), no cloud account
+  uv run tools/flux2.py --preset title-bg --cloud local
 
   # Setup RunPod endpoint (first-time)
   uv run tools/flux2.py --setup
@@ -875,8 +880,9 @@ Examples:
 
     # Cloud GPU
     cloud_group = parser.add_argument_group("Cloud GPU")
-    cloud_group.add_argument("--cloud", type=str, default="modal", choices=["runpod", "modal"],
-                             help="Cloud GPU provider (default: modal)")
+    cloud_group.add_argument("--cloud", type=str, default=None, choices=["runpod", "modal", "local"],
+                             help="GPU provider: modal, runpod, or local (this Mac, MLX). "
+                                  "Default: modal, or local when TOOLKIT_GPU=local")
     cloud_group.add_argument("--setup", action="store_true", help="Set up cloud endpoint")
     cloud_group.add_argument("--setup-gpu", type=str, default="AMPERE_24,ADA_24",
                              help="GPU type(s) for RunPod endpoint (default: AMPERE_24,ADA_24)")
@@ -888,6 +894,9 @@ Examples:
                              "or json (JSON Lines to stderr for bots/agents)")
 
     args = parser.parse_args()
+    if args.cloud is None:
+        from local_gpu import default_provider
+        args.cloud = default_provider("flux2")
 
     # Handle --list-presets
     if args.list_presets:
@@ -895,6 +904,10 @@ Examples:
         sys.exit(0)
 
     # Handle --setup
+    if args.setup and args.cloud == "local":
+        print("Nothing to deploy for --cloud local: the first call downloads FLUX.2 klein 4B. "
+              "See docs/local-gpu.md.")
+        sys.exit(0)
     if args.setup:
         result = setup_runpod(gpu_id=args.setup_gpu, verbose=not args.json)
         if args.json:
@@ -925,7 +938,7 @@ Examples:
     reporter = ProgressReporter(mode=args.progress)
 
     print()
-    log("FLUX.2 klein" if args.cloud == "modal" else "FLUX.2 klein 4B", "info")
+    log("FLUX.2 klein" if args.cloud == "modal" else "FLUX.2 klein 4B" + (" (this Mac)" if args.cloud == "local" else ""), "info")
     log("=" * 40, "dim")
 
     if args.input:

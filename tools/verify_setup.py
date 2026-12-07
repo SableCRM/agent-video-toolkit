@@ -266,13 +266,16 @@ def check_voice() -> dict:
     elevenlabs_key = os.getenv("ELEVENLABS_API_KEY")
     elevenlabs_voice = os.getenv("ELEVENLABS_VOICE_ID")
 
-    # Qwen3-TTS is "configured" if its endpoint exists (either Modal or RunPod)
+    # Qwen3-TTS is "configured" if its endpoint exists (Modal or RunPod) or it runs on this Mac
     qwen3_modal = os.getenv("MODAL_QWEN3_TTS_ENDPOINT_URL")
     qwen3_runpod = os.getenv("RUNPOD_QWEN3_TTS_ENDPOINT_ID")
-    qwen3_ok = bool(qwen3_modal) or bool(qwen3_runpod)
+    qwen3_local = check_local_gpu()["default"]
+    qwen3_ok = bool(qwen3_modal) or bool(qwen3_runpod) or qwen3_local
 
+    detail = ("this Mac (TOOLKIT_GPU=local)" if qwen3_local else
+              "Modal" if qwen3_modal else ("RunPod" if qwen3_runpod else "not configured"))
     return {
-        "qwen3_tts": {"ok": qwen3_ok, "detail": "Modal" if qwen3_modal else ("RunPod" if qwen3_runpod else "not configured")},
+        "qwen3_tts": {"ok": qwen3_ok, "detail": detail},
         "elevenlabs": {"ok": bool(elevenlabs_key), "detail": "configured" if elevenlabs_key else "not configured (optional)"},
     }
 
@@ -319,6 +322,16 @@ def test_cloud_endpoint(tool_name: str, provider: str = "modal") -> dict:
         return {"ok": False, "detail": f"no smoke test for {tool_name}"}
     except Exception as e:
         return {"ok": False, "detail": str(e)[:200]}
+
+
+def check_local_gpu() -> dict:
+    """Whether this machine can run voice, images and music itself (--cloud local), and if that's the default."""
+    import local_gpu
+
+    reason = local_gpu.machine_ok()
+    tools = {tool: (local_gpu.worker_command(tool)[1] or "ready") for tool in sorted(local_gpu.LOCAL_WORKERS)}
+    default = not reason and local_gpu.default_provider("qwen3_tts", fallback=None) == "local"
+    return {"ok": not reason, "detail": reason or "Apple Silicon (MLX)", "default": default, "tools": tools}
 
 
 def check_optional() -> list[dict]:
@@ -433,13 +446,26 @@ def main():
         print(f"  {'[x]' if voice['elevenlabs']['ok'] else '[ ]'} ElevenLabs: {voice['elevenlabs']['detail']}")
         print()
 
+    # 5b. GPU on this Mac
+    local = check_local_gpu()
+    results["local_gpu"] = local
+    if verbose:
+        print("GPU on this Mac (--cloud local, docs/local-gpu.md):")
+        if not local["ok"]:
+            print(f"  [ ] {local['detail']}")
+        else:
+            for tool, state in local["tools"].items():
+                print(f"  {'[x]' if state == 'ready' else '[ ]'} {tool}: {state}")
+            print(f"  Default: {'local (TOOLKIT_GPU=local)' if local['default'] else 'cloud (set TOOLKIT_GPU=local to change)'}")
+        print()
+
     # 6. Smoke tests (optional)
     if args.test:
         if verbose:
             print("Smoke tests:")
 
-        # Pick best available provider
-        provider = "modal" if modal_configured > 0 else "runpod"
+        # Pick best available provider: this Mac when it's the default, else Modal, then RunPod
+        provider = "local" if local["default"] else ("modal" if modal_configured > 0 else "runpod")
 
         # Test TTS if available
         qwen3_ok = voice["qwen3_tts"]["ok"]
@@ -450,7 +476,7 @@ def main():
                 print(f"  {'[x]' if tts_test['ok'] else '[ ]'} Qwen3-TTS ({provider}): {tts_test['detail']}")
 
         # Test FLUX.2 if available
-        flux2_ok = any(t["ok"] for t in modal_env if "FLUX2" in t.get("env_var", ""))
+        flux2_ok = local["default"] or any(t["ok"] for t in modal_env if "FLUX2" in t.get("env_var", ""))
         if not flux2_ok:
             flux2_ok = any(t["ok"] for t in runpod_env if "FLUX2" in t.get("env_var", ""))
         if flux2_ok:
@@ -465,12 +491,14 @@ def main():
     # Summary
     all_ok = all(p["ok"] for p in prereqs if p["required"])
     cloud_ok = modal_configured > 0 or sum(1 for t in runpod_env if t["ok"]) > 1
+    local_ok = local["default"]
     r2_ok = r2["ok"]
     voice_ok = voice["qwen3_tts"]["ok"] or voice["elevenlabs"]["ok"]
 
     results["summary"] = {
         "prerequisites": all_ok,
         "cloud_gpu": cloud_ok,
+        "local_gpu": local_ok,
         "file_transfer": r2_ok,
         "voice": voice_ok,
         "ready": all_ok,  # Only prereqs are truly required
@@ -482,10 +510,11 @@ def main():
         print("=" * 40)
         print(f"  Prerequisites:  {'ready' if all_ok else 'ISSUES'}")
         print(f"  Cloud GPU:      {'ready' if cloud_ok else 'not configured'}")
+        print(f"  Local GPU:      {'default (TOOLKIT_GPU=local)' if local_ok else ('available' if local['ok'] else 'n/a')}")
         print(f"  File transfer:  {'ready' if r2_ok else 'not configured (using fallback)'}")
         print(f"  Voice:          {'ready' if voice_ok else 'not configured'}")
         print()
-        if all_ok and cloud_ok and r2_ok and voice_ok:
+        if all_ok and (cloud_ok and r2_ok or local_ok) and voice_ok:
             print("  All systems go! Run /video to create a video.")
         elif all_ok:
             print("  Basics ready. Run /setup to configure cloud features.")

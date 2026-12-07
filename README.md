@@ -91,6 +91,7 @@ The full list, with every command, tool and example, is in [docs/features.md](do
 - [Getting Started](docs/getting-started.md)
 - [Modal Setup](docs/modal-setup.md) — Cloud GPU with Modal (recommended)
 - [RunPod Setup](docs/runpod-setup.md) — Cloud GPU with RunPod (alternative)
+- [GPU on your Mac](docs/local-gpu.md): voice, images and music on Apple Silicon with `--cloud local`, free and with no account
 - [Creating Templates](docs/creating-templates.md)
 - [Creating Brands](docs/creating-brands.md)
 - [Project System](lib/project/README.md) — Multi-session lifecycle, schema, reconciliation

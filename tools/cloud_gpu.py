@@ -7,6 +7,7 @@ handles submission, polling, timeout, and cancellation for the chosen provider.
 Supported providers:
 - runpod: RunPod serverless endpoints (existing)
 - modal: Modal web endpoints (new)
+- local: this machine, through a worker in tools/local/ (see local_gpu.py)
 """
 from __future__ import annotations
 
@@ -221,6 +222,8 @@ def _estimate_cost(provider: str, tool_name: str, elapsed_seconds: float,
 
     Returns estimated USD cost, or None if pricing data unavailable.
     """
+    if provider == "local":
+        return 0.0
     gpu = (_MODEL_GPU.get(provider, {}).get(model)
            or _TOOL_GPU.get(provider, {}).get(tool_name))
     rate = _GPU_HOURLY_RATES.get(provider, {}).get(gpu)
@@ -249,8 +252,10 @@ def get_provider_config(provider: str, tool_name: str) -> dict:
             "token_id": os.getenv("MODAL_TOKEN_ID"),
             "token_secret": os.getenv("MODAL_TOKEN_SECRET"),
         }
+    elif provider == "local":
+        return {}
     else:
-        raise ValueError(f"Unknown provider: {provider}. Use 'runpod' or 'modal'.")
+        raise ValueError(f"Unknown provider: {provider}. Use 'runpod', 'modal' or 'local'.")
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +276,7 @@ def call_cloud_endpoint(
     """Submit a job to a cloud GPU endpoint and wait for the result.
 
     Args:
-        provider: "runpod" or "modal"
+        provider: "runpod", "modal" or "local"
         payload: The job payload ({"input": {...}} for RunPod, raw dict for Modal)
         tool_name: Config lookup key (e.g., "qwen3_tts", "flux2")
         timeout: Overall timeout in seconds
@@ -313,7 +318,16 @@ def call_cloud_endpoint(
             progress_label=progress_label,
             progress=progress,
         )
-
+    elif provider == "local":
+        from local_gpu import call_local
+        # The first call downloads the model (gigabytes), so allow longer than a warm cloud call.
+        result, elapsed = call_local(
+            payload=payload,
+            tool_name=tool_name,
+            timeout=max(timeout, 1800),
+            progress_label=progress_label,
+            progress=progress,
+        )
     else:
         raise ValueError(f"Unknown provider: {provider}")
 
